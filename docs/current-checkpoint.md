@@ -483,6 +483,22 @@ Latest OpenRouter voice-key source fix (2026-11-02):
 - Production rollback point:
   `/var/backups/zoom-audio-pipeline/432fc6b-pre-20261102T203343Z`.
 
+Latest final-article delivery fallback (2026-12-06):
+
+- Deployed processor commit `9b259bb`. OpenRouter returned HTTP 404 with an
+  explicit retirement message for the configured Gemini model. The saved GPT
+  draft of the affected run was delivered through the existing recovery path.
+- The processor now queues automatic delivery of a current GPT draft on
+  explicit Gemini model retirement or after three failed rewrite attempts.
+  Publication runs through the usual renderer and Telegram notification.
+  Validator recovery continues to use the teacher-choice flow.
+- Linux `python3 -m unittest scripts.roadmap_pipeline_tests -q` passed 165 tests.
+  The fake Telegram gate confirms one delivery over repeated processor passes.
+  The real incident recovery delivered a PDF in Telegram before deployment.
+- No model configuration or final-article editor changes were made in this
+  deployment. The poll timer remains active.
+- Rollback: `/var/backups/zoom-audio-pipeline/9b259bb-pre-RWlIIp6I`.
+
 ## Next Useful Hardening
 
 - Add focused tests for `process-new-audio` in-progress/idempotency behavior.
