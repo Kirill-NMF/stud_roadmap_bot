@@ -20,6 +20,7 @@ DEFAULT_NOTIFY_SCRIPT = "/usr/local/bin/telegram-roadmap-notify"
 DEFAULT_MARKDOWN_TO_HTML = "/usr/local/bin/roadmap-markdown-to-html"
 DEFAULT_RETRY_BASE_SECONDS = 120
 DEFAULT_RETRY_MAX_SECONDS = 1800
+MAX_GEMINI_ATTEMPTS = 3
 
 
 def load_json(path: Path) -> dict[str, Any]:
@@ -109,6 +110,27 @@ def notify_article_recovery_if_needed(
     save_json(status_path, status)
 
 
+def gemini_fallback_reason(run_dir: Path, status: dict[str, Any]) -> str | None:
+    if status.get("gemini_rewrite_failed_reason") != "gemini_rewrite_command_failed":
+        return None
+    draft = run_dir / "roadmap-article-draft.md"
+    notes = run_dir / "teacher-notes.md"
+    if not draft.is_file() or not draft.stat().st_size:
+        return None
+    if notes.is_file() and notes.stat().st_mtime_ns >= draft.stat().st_mtime_ns:
+        return None
+    try:
+        with (run_dir / "gemini-rewrite.log").open(encoding="utf-8") as log:
+            error = json.loads(log.read(16384)).get("error", {})
+        if error.get("code") == 404 and "no provider serves this model anymore" in str(error.get("message", "")).lower():
+            return "model_retired"
+    except (OSError, ValueError, AttributeError):
+        pass
+    if int(status.get("article_retry_attempt") or 0) >= MAX_GEMINI_ATTEMPTS - 1:
+        return "retry_limit"
+    return None
+
+
 def finalize_gpt_draft(run_dir: Path, status_path: Path, markdown_to_html: str) -> None:
     draft = run_dir / "roadmap-article-draft.md"
     article = run_dir / "roadmap-article.md"
@@ -118,6 +140,7 @@ def finalize_gpt_draft(run_dir: Path, status_path: Path, markdown_to_html: str) 
     shutil.copyfile(draft, article)
     subprocess.run([markdown_to_html, str(article), "-o", str(html)], check=True)
     status = load_json(status_path)
+    bypass_status = "bypassed_automatically" if status.get("article_gpt_fallback_reason") else "bypassed_by_teacher"
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     status.update({
         "article_status": "done",
@@ -128,8 +151,8 @@ def finalize_gpt_draft(run_dir: Path, status_path: Path, markdown_to_html: str) 
         "html": str(html),
         "html_bytes": html.stat().st_size if html.exists() else 0,
         "article_retry_pending": False,
-        "gemini_rewrite_status": "bypassed_by_teacher",
-        "article_validation_status": "bypassed_by_teacher",
+        "gemini_rewrite_status": bypass_status,
+        "article_validation_status": bypass_status,
         "article_validation_warnings": [],
     })
     for key in (
@@ -281,6 +304,18 @@ def main() -> int:
                 })
                 notify_article_recovery_if_needed(status_path, status, args.notify_script, audio_name, run_dir)
                 print(f"article_recovery_required: {audio_name}")
+                continue
+            fallback_reason = gemini_fallback_reason(run_dir, status)
+            if fallback_reason:
+                status["article_recovery_action"] = "use_gpt_draft"
+                status["article_gpt_fallback_reason"] = fallback_reason
+                status["article_retry_pending"] = False
+                save_json(status_path, status)
+                append_event(events_path, {
+                    "stage": "article_gpt_fallback_queued",
+                    "run_dir": str(run_dir),
+                    "reason": fallback_reason,
+                })
                 continue
             attempt, delay = schedule_article_retry(
                 status_path,

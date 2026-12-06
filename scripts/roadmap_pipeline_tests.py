@@ -4097,6 +4097,62 @@ class NotifyFormattingTests(unittest.TestCase):
 
 
 class ApprovedProcessorTests(unittest.TestCase):
+    def test_retired_gemini_queues_draft_then_notifies_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / "run"
+            run.mkdir()
+            status_path = run / "status.json"
+            (run / "verification.md").write_text("verified", encoding="utf-8")
+            (run / "roadmap-article-draft.md").write_text("saved draft", encoding="utf-8")
+            (run / "gemini-rewrite.log").write_text(json.dumps({"error": {
+                "code": 404, "message": "no provider serves this model anymore",
+            }}), encoding="utf-8")
+            status_path.write_text(json.dumps({
+                "teacher_verification_decision": "approved_for_article",
+                "article_status": "failed",
+                "audio_path": "audio.m4a",
+                "telegram_chat_id": "42",
+                "gemini_rewrite_failed_reason": "gemini_rewrite_command_failed",
+            }), encoding="utf-8")
+            with patch.object(sys, "argv", [
+                "processor", "--runs-dir", tmp, "--events-file", str(root / "events.jsonl"),
+            ]), patch.object(APPROVED.subprocess, "run", side_effect=[
+                subprocess.CalledProcessError(1, "gemini"), None,
+            ]) as command, patch.object(APPROVED, "notify", return_value=True) as notify:
+                for _ in range(3):
+                    self.assertEqual(APPROVED.main(), 0)
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+            self.assertEqual(command.call_count, 2)
+            notify.assert_called_once()
+            self.assertIn("article_ready", notify.call_args.args[1])
+            self.assertEqual(status["gemini_rewrite_status"], "bypassed_automatically")
+            self.assertEqual(status["article_gpt_fallback_reason"], "model_retired")
+            self.assertEqual((run / "roadmap-article.md").read_text(encoding="utf-8"), "saved draft")
+
+    def test_gemini_fallback_requires_current_draft_and_retired_model_or_retry_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            draft = run / "roadmap-article-draft.md"
+            draft.write_text("draft", encoding="utf-8")
+            status = {"gemini_rewrite_failed_reason": "gemini_rewrite_command_failed"}
+            log = run / "gemini-rewrite.log"
+            log.write_text(json.dumps({"error": {
+                "code": 404, "message": "No endpoints found",
+            }}), encoding="utf-8")
+            self.assertIsNone(APPROVED.gemini_fallback_reason(run, status))
+            log.write_text(json.dumps({"error": {
+                "code": 404, "message": "no provider serves this model anymore",
+            }}), encoding="utf-8")
+            self.assertEqual(APPROVED.gemini_fallback_reason(run, status), "model_retired")
+            log.write_text("timeout", encoding="utf-8")
+            status["article_retry_attempt"] = 2
+            self.assertEqual(APPROVED.gemini_fallback_reason(run, status), "retry_limit")
+            notes = run / "teacher-notes.md"
+            notes.write_text("new correction", encoding="utf-8")
+            os.utime(notes, ns=(draft.stat().st_mtime_ns + 1, draft.stat().st_mtime_ns + 1))
+            self.assertIsNone(APPROVED.gemini_fallback_reason(run, status))
+
     def test_corrupt_retry_state_is_due_and_backoff_is_bounded(self) -> None:
         self.assertTrue(APPROVED.retry_is_due({"article_next_retry_at_epoch": "invalid"}, now=1_000.0))
         self.assertEqual(APPROVED.retry_delay_seconds(1_000, 120, 1_800), 1_800)
