@@ -10,7 +10,7 @@ When available, run the Pro-style pass through the VPS OpenRouter chat-chain wra
 ssh shorttalk-dev "/usr/local/bin/openrouter-gemini-chat-chain '<input-file>' --save-dir '<run-dir>'"
 ```
 
-Default model: `google/gemini-2.5-pro`.
+Default model: `google/gemini-3.1-pro-preview`.
 
 Preview model, only when explicitly requested: `google/gemini-3.1-pro-preview`.
 

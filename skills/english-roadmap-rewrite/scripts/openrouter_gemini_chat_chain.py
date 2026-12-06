@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 
-DEFAULT_MODEL = "google/gemini-2.5-pro"
+DEFAULT_MODEL = "google/gemini-3.1-pro-preview"
+GEMINI_PRO_FALLBACK = "~google/gemini-pro-latest"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 STYLE_GUIDANCE = (
@@ -268,6 +269,9 @@ def request_chat(
     }
     if top_p is not None:
         payload["top_p"] = top_p
+    if model in (DEFAULT_MODEL, "google/gemini-2.5-pro"):
+        del payload["model"]
+        payload["models"] = [model, GEMINI_PRO_FALLBACK]
     if reasoning is not None:
         payload["reasoning"] = reasoning
 

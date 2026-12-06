@@ -23,7 +23,8 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 LEGACY_BLOCK_LINE_RE = re.compile(r"^(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||```)")
 HTML_TAG_RE = re.compile(r"<\s*/?\s*[a-zA-Z][^>]*>")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_MODEL = "google/gemini-2.5-pro"
+DEFAULT_MODEL = "google/gemini-3.1-pro-preview"
+GEMINI_PRO_FALLBACK = "~google/gemini-pro-latest"
 ARTICLE_EDIT_LOCK_STALE_SECONDS = 30 * 60
 
 STYLE_EDIT_GUIDANCE = (
@@ -464,6 +465,10 @@ def load_env_file(path: Path) -> dict[str, str]:
 
 
 def request_gemini_patch(payload: dict[str, Any], api_key: str) -> dict[str, Any]:
+    if payload.get("model") in (DEFAULT_MODEL, "google/gemini-2.5-pro"):
+        payload = dict(payload)
+        model = payload.pop("model")
+        payload["models"] = [model, GEMINI_PRO_FALLBACK]
     request = urllib.request.Request(
         OPENROUTER_URL,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),

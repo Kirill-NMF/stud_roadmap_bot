@@ -499,6 +499,16 @@ Latest final-article delivery fallback (2026-12-06):
   deployment. The poll timer remains active.
 - Rollback: `/var/backups/zoom-audio-pipeline/9b259bb-pre-RWlIIp6I`.
 
+Gemini provider routing follow-up (2026-12-06):
+
+- Final rewrite and article editing now use Gemini 3.1 Pro Preview with
+  an OpenRouter Gemini Pro Latest fallback route.
+- The real saved article edit completed and delivered version 2.
+  An isolated live rewrite generated final Markdown. A structured API
+  smoke succeeded with the retired model first and the alias second.
+- Linux roadmap pipeline suite passed 165 tests.
+- Rollback: `/var/backups/zoom-audio-pipeline/gemini-pro-pre-JGabaLCV`.
+
 ## Next Useful Hardening
 
 - Add focused tests for `process-new-audio` in-progress/idempotency behavior.

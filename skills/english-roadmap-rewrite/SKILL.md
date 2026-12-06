@@ -67,7 +67,7 @@ ssh shorttalk-dev "/usr/local/bin/openrouter-gemini-chat-chain '<input-file>' --
 
 This wrapper imitates one continuous Gemini web chat: it sends the full growing `messages` history on every pass, including previous assistant responses. Use it instead of three independent `openrouter-pro-auth -p` calls.
 
-The chat-chain wrapper defaults to `google/gemini-2.5-pro` for stable Pro-style rewriting. Use `-m google/gemini-3.1-pro-preview` only when the user explicitly wants the preview model or when a reasoning-model experiment is intended.
+The chat-chain wrapper defaults to `google/gemini-3.1-pro-preview` with the OpenRouter `~google/gemini-pro-latest` fallback.
 
 Older Gemini CLI command, if explicitly requested:
 
